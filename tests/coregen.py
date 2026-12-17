@@ -61,6 +61,7 @@ def make_core(
     mappings: Sequence[tuple[int, int, int, str]] = DEFAULT_MAPPINGS,
     auxv_pairs: Sequence[tuple[int, int]] = DEFAULT_AUXV,
     notes_override: bytes | None = None,
+    build_id: bytes | None = None,
 ) -> bytes:
     endian = "<" if endian_name == "little" else ">"
     word = "Q" if bits == 64 else "I"
@@ -106,6 +107,8 @@ def make_core(
             )
             names = b"".join(path.encode("utf-8") + b"\0" for *_rest, path in mappings)
             notes.extend(_pack_note(endian, NT_FILE, header + entries + names))
+        if build_id is not None:
+            notes.extend(_pack_note(endian, 3, build_id, name=b"GNU"))
         if include_auxv:
             desc = b"".join(
                 struct.pack(f"{endian}{word}{word}", key, value) for key, value in auxv_pairs

@@ -135,6 +135,7 @@ class CoreInfo:
     signal_code: int | None
     signal_code_name: str | None
     fault_address: int | None
+    build_id: str | None
     threads: tuple[ThreadInfo, ...]
     segments: tuple[Segment, ...]
     mappings: tuple[Mapping, ...]
@@ -190,6 +191,7 @@ def _parse_notes(
     int | None,
     int | None,
     list[str],
+    str | None,
 ]:
     process_name = ""
     command = ""
@@ -204,6 +206,7 @@ def _parse_notes(
     siginfo_addr: int | None = None
     notes: list[str] = []
     seen_notes: set[str] = set()
+    build_id: str | None = None
 
     def mark(name: str) -> None:
         if name not in seen_notes:
@@ -235,6 +238,14 @@ def _parse_notes(
             desc = data[pos : pos + descsz]
             pos += _align4(descsz)
             name = _text(raw_name)
+            if name == "GNU":
+                if ntype == 3:
+                    if len(desc) > 128:
+                        raise CoreError("unreasonable GNU build-id note")
+                    if build_id is None and desc:
+                        build_id = desc.hex()
+                    mark("NT_GNU_BUILD_ID")
+                continue
             if name not in {"", "CORE", "LINUX"}:
                 continue
 
@@ -325,6 +336,7 @@ def _parse_notes(
         siginfo_code,
         siginfo_addr,
         notes,
+        build_id,
     )
 
 
@@ -449,6 +461,7 @@ def parse_core(data: bytes) -> CoreInfo:
         siginfo_code,
         siginfo_addr,
         notes,
+        build_id,
     ) = _parse_notes(data, note_ranges, bits, endian, word)
 
     if siginfo_signal is not None:
@@ -505,6 +518,7 @@ def parse_core(data: bytes) -> CoreInfo:
             else None
         ),
         fault_address=fault_address,
+        build_id=build_id,
         threads=tuple(threads),
         segments=tuple(segments),
         mappings=tuple(mappings),

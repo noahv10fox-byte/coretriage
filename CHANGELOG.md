@@ -2,16 +2,32 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.2.0] - 2026-12-17
+
+### Added
+
+- GNU build-ID note parsing (`NT_GNU_BUILD_ID`, owner `GNU`), exposed as
+  `build_id` in text and JSON output.
+- Multi-file and directory triage for core dumps (`core`, `core.*`, `*.core`),
+  stdin input with `-`, and combined JSON output with `file_count` and
+  `cores`.
+
+### Changed
+
+- Per-input errors no longer stop the run; remaining inputs are still
+  processed and the exit code is 1 when any input fails.
+
+### Tests
+
+- Added tests for build IDs, ELF32 little-endian cores, multi-file and
+  directory runs, stdin input and a 250-case corrupted-core fuzz loop.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added
 
-- ELF32 and ELF64 core dump parser for little- and big-endian files with
-  bounds checks for headers, program headers, segments and notes.
-- Parsing of `NT_PRPSINFO`, `NT_SIGINFO`, `NT_PRSTATUS`, `NT_FILE` and
-  `NT_AUXV` notes, including multiple threads and file mappings.
-- Fault address resolution against `PT_LOAD` segments and `NT_FILE` mappings.
-- Human-readable triage output and `--json` output with process, signal,
-  thread, segment, mapping, auxv and note details.
-- Tests with synthetic 64-bit and 32-bit cores plus malformed and truncated
-  inputs, CI, tag-driven release workflow and MIT license.
+- ELF32/ELF64, little/big-endian core parsing: PT_LOAD segments, NT_PRPSINFO,
+  NT_PRSTATUS, NT_SIGINFO, NT_FILE, NT_AUXV, signal and `si_code` names, fault
+  location resolution.
+- Human-readable report, `--json` output and strict error handling.
+- Tests, CI, tag-driven release workflow and MIT license.

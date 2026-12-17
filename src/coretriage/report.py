@@ -33,6 +33,8 @@ def render_text(path: str, info: CoreInfo) -> str:
     ]
     if info.command:
         lines.append(f"command: {info.command}")
+    if info.build_id:
+        lines.append(f"build id: {info.build_id}")
     if info.signal is None:
         lines.append("signal: not present")
     else:
@@ -88,6 +90,7 @@ def report_to_dict(path: str, info: CoreInfo) -> dict[str, Any]:
             "class": info.class_name,
             "endian": info.endian,
             "machine": info.machine_name,
+            "build_id": info.build_id,
         },
         "process": {
             "name": info.process_name,

@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import random
 import struct
+import sys
 
 import pytest
 from coregen import (
@@ -340,6 +344,7 @@ def test_render_text_and_dict() -> None:
         "class": "ELF64",
         "endian": "little",
         "machine": "x86-64",
+        "build_id": None,
     }
     assert data["process"] == {
         "name": "crash_demo",
@@ -409,4 +414,96 @@ def test_cli_human_json_and_errors(tmp_path, capsys: pytest.CaptureFixture[str])
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out.strip() == "coretriage 0.1.0"
+    assert capsys.readouterr().out.strip() == "coretriage 0.2.0"
+
+
+def test_build_id_note_and_32bit_little_endian() -> None:
+    info = parse_core(
+        make_core(
+            bits=32,
+            endian_name="little",
+            machine=3,
+            build_id=bytes.fromhex("a1b2c3d4e5f60718"),
+            segments=((0x400000, 0x1000, 5),),
+            mappings=((0x400000, 0x401000, 0, "/usr/bin/crash_demo"),),
+        )
+    )
+    assert info.class_name == "ELF32"
+    assert info.machine_name == "x86"
+    assert info.build_id == "a1b2c3d4e5f60718"
+    assert info.notes == (
+        "NT_PRPSINFO",
+        "NT_SIGINFO",
+        "NT_PRSTATUS",
+        "NT_FILE",
+        "NT_GNU_BUILD_ID",
+        "NT_AUXV",
+    )
+    text = render_text("x.core", info)
+    assert "build id: a1b2c3d4e5f60718" in text
+    data = report_to_dict("x.core", info)
+    assert data["format"]["build_id"] == "a1b2c3d4e5f60718"
+    empty_id = parse_core(make_core(build_id=b""))
+    assert empty_id.build_id is None
+    unknown_gnu = _pack_note("<", 99, b"ignored", name=b"GNU")
+    assert parse_core(make_core(notes_override=unknown_gnu)).build_id is None
+    too_big = _pack_note("<", 3, b"x" * 129, name=b"GNU")
+    with pytest.raises(CoreError, match="unreasonable GNU build-id"):
+        parse_core(make_core(notes_override=too_big))
+
+
+def test_multi_core_directory_and_stdin(
+    tmp_path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cores = tmp_path / "cores"
+    nested = cores / "nested"
+    nested.mkdir(parents=True)
+    (cores / "core.4242").write_bytes(make_core())
+    (nested / "crash.core").write_bytes(make_core(process_name="second", pid=99))
+    (cores / "notes.txt").write_text("ignore me", encoding="utf-8")
+    bad = cores / "core.bad"
+    bad.write_bytes(b"not a core")
+
+    assert main([str(cores)]) == 1
+    captured = capsys.readouterr()
+    assert "core.4242" in captured.out
+    assert "crash.core" in captured.out
+    assert "notes.txt" not in captured.out
+    assert "error:" in captured.err
+    assert "total cores: 2" in captured.out
+
+    bad.unlink()
+    assert main([str(cores), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["file_count"] == 2
+    assert {core["process"]["name"] for core in data["cores"]} == {"crash_demo", "second"}
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert main([str(empty)]) == 1
+    assert "contains no core dump files" in capsys.readouterr().err
+
+    stdin = io.BytesIO(make_core(process_name="piped"))
+    monkeypatch.setattr(sys, "stdin", type("FakeStdin", (), {"buffer": stdin})())
+    assert main(["-", "--json"]) == 0
+    stdin_data = json.loads(capsys.readouterr().out)
+    assert stdin_data["file"] == "-"
+    assert stdin_data["process"]["name"] == "piped"
+
+
+def test_fuzz_corrupted_cores_only_raise_core_error() -> None:
+    good = bytearray(make_core(build_id=b"12345678"))
+    rng = random.Random(4242)
+    for _ in range(250):
+        mutated = bytearray(good)
+        for _ in range(rng.randint(1, 6)):
+            position = rng.randrange(len(mutated))
+            mutated[position] = rng.randrange(256)
+        try:
+            info = parse_core(bytes(mutated))
+        except CoreError:
+            continue
+        assert info.class_name in {"ELF32", "ELF64"}
+    for size in range(0, 80):
+        with contextlib.suppress(CoreError):
+            parse_core(bytes(good[:size]))
