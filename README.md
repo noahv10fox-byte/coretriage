@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
-_Version: 0.2.0_
+_Version: 0.3.0_
 
 `coretriage` reads Linux ELF core dumps offline and answers the first triage
 questions: which process crashed, with which signal and `si_code`, at which
@@ -82,6 +82,28 @@ cat core.4242 | coretriage - --json
   of the file; unreasonably large `NT_FILE` counts or GNU build IDs raise
   `CoreError` instead of guessing.
 
+## Triage diagnosis (0.3.0)
+
+`coretriage` now adds a `diagnosis` list to text and JSON output. Tags classify
+the signal and fault address: `null-deref` (address 0), `null-page-deref`
+(below 0x1000), `low-address-fault` (below 0x10000), `unmapped-address`,
+`mapped-address`, `file-backed-mapping`, `anonymous-mapping`,
+`not-writable-mapping`, `multi-threaded` and `build-id-present`.
+
+Extra ELF notes are recognised by name in the `notes` list: `NT_FPREGSET`,
+`NT_PRXFPREG`, `NT_X86_XSTATE` and `NT_ARM_VFP`.
+
+```console
+$ coretriage core.4242 --json | python -m json.tool | grep diagnosis -A6
+  "diagnosis": [
+    "signal-sigsegv",
+    "mapped-address",
+    "file-backed-mapping",
+    "multi-threaded",
+    "build-id-present"
+  ]
+```
+
 ## Limits
 
 - Only note types above are interpreted. Register sets, FP/XSAVE state,
@@ -102,6 +124,10 @@ cat core.4242 | coretriage - --json
 - The whole file is read into memory without a size limit. Compressed cores
   (systemd-coredump `.zst`, lz4) and Windows minidumps are not supported.
 - No disassembly, backtraces, symbolization or heap analysis is performed.
+
+- - Diagnoses are heuristic tags based on the signal, fault address and
+  `NT_FILE` mappings; register state is not decoded, so the tool does not say
+  whether the fault was a read or a write.
 
 ## Development
 

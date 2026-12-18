@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.0] - 2026-12-17
+
+### Added
+
+- Added `diagnosis` tags in text and JSON reports: signal tag, null/near-null
+  / low-address / unmapped / mapped fault, file-backed or anonymous mapping,
+  non-writable mapping, multi-threaded and build-id-present.
+- Recognises `NT_FPREGSET`, `NT_PRXFPREG`, `NT_X86_XSTATE` and `NT_ARM_VFP`
+  notes by name.
+- New regression tests for diagnosis tags and extra note parsing.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

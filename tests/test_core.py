@@ -414,7 +414,7 @@ def test_cli_human_json_and_errors(tmp_path, capsys: pytest.CaptureFixture[str])
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out.strip() == "coretriage 0.2.0"
+    assert capsys.readouterr().out.strip() == "coretriage 0.3.0"
 
 
 def test_build_id_note_and_32bit_little_endian() -> None:

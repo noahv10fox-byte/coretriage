@@ -14,7 +14,11 @@ PF_W = 2
 PF_R = 4
 
 NT_PRSTATUS = 1
+NT_FPREGSET = 2
 NT_PRPSINFO = 3
+NT_PRXFPREG = 0x46E62B7F
+NT_X86_XSTATE = 0x202
+NT_ARM_VFP = 0x400
 NT_AUXV = 6
 NT_SIGINFO = 0x53494749
 NT_FILE = 0x46494C45
@@ -313,6 +317,14 @@ def _parse_notes(
                         )
                     )
                 mark("NT_FILE")
+            elif ntype in {NT_FPREGSET, NT_PRXFPREG, NT_X86_XSTATE, NT_ARM_VFP}:
+                extra_notes = {
+                    NT_FPREGSET: "NT_FPREGSET",
+                    NT_PRXFPREG: "NT_PRXFPREG",
+                    NT_X86_XSTATE: "NT_X86_XSTATE",
+                    NT_ARM_VFP: "NT_ARM_VFP",
+                }
+                mark(extra_notes[ntype])
             elif ntype == NT_AUXV:
                 aux_pos = 0
                 while aux_pos + 2 * word_size <= len(desc):
@@ -526,3 +538,32 @@ def parse_core(data: bytes) -> CoreInfo:
         auxv=tuple(auxv),
         notes=tuple(notes),
     )
+
+
+def diagnose(info: CoreInfo) -> tuple[str, ...]:
+    """Return short triage tags that classify the crash context."""
+
+    tags: list[str] = []
+    if info.signal_name is not None:
+        tags.append(f"signal-{info.signal_name.lower()}")
+    if info.fault_address is not None:
+        if info.fault_address == 0:
+            tags.append("null-deref")
+        elif info.fault_address < 0x1000:
+            tags.append("null-page-deref")
+        elif info.fault_address < 0x10000:
+            tags.append("low-address-fault")
+        if info.fault_location is None:
+            tags.append("unmapped-address")
+        else:
+            tags.append("mapped-address")
+            tags.append(
+                "file-backed-mapping" if info.fault_location.file_path else "anonymous-mapping"
+            )
+            if "w" not in info.fault_location.perms:
+                tags.append("not-writable-mapping")
+    if len(info.threads) > 1:
+        tags.append("multi-threaded")
+    if info.build_id is not None:
+        tags.append("build-id-present")
+    return tuple(tags)

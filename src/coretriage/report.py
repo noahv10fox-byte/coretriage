@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .core import CoreInfo
+from .core import CoreInfo, diagnose
 
 AUXV_LABELS: tuple[tuple[int, str], ...] = (
     (6, "pagesz"),
@@ -67,6 +67,7 @@ def render_text(path: str, info: CoreInfo) -> str:
             f"mappings: {len(info.mappings)} NT_FILE",
             f"auxv: {_auxv_summary(info)}",
             f"notes: {', '.join(info.notes) if info.notes else 'none'}",
+            f"diagnosis: {', '.join(diagnose(info)) if diagnose(info) else 'none'}",
         ]
     )
     return "\n".join(lines)
@@ -130,4 +131,5 @@ def report_to_dict(path: str, info: CoreInfo) -> dict[str, Any]:
         "fault_location": location,
         "auxv": {str(key): value for key, value in info.auxv},
         "notes": list(info.notes),
+        "diagnosis": list(diagnose(info)),
     }
